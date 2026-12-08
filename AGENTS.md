@@ -1,18 +1,25 @@
 # Laboratory — Project Memory
 
 > Working notes for this folder. Read this first, then the linked docs.
-> Last updated: 2026-11-25
+> Last updated: 2026-12-08
 
 ## Active project
 
 **Student / santri attendance system — web + Android.**
 Full research, shortlist, and architecture options: [`attendance-system-research.md`](./attendance-system-research.md)
+Build blueprint (eSantri-Web mapped onto our stack): [`murobbi-blueprint.md`](./murobbi-blueprint.md)
 
 Status: **research done, decisions locked, NO CODE WRITTEN YET.** Do not start building
 until the user explicitly asks.
 
 ## Locked decisions
 
+- **Main reference: `aiprojek/eSantri-Web`.** Take its concept, module layout, sync design and
+  Absensi features under the MurobbiApp brand. Do NOT copy its marking flow: it pre-fills
+  everyone as hadir, which breaks design rule 2.
+- **Open source, GPL-3.0** (required because we may adapt eSantri-Web code). Credit eSantri-Web
+  and keep its copyright notice at the top of any adapted file.
+- **Scope v1: attendance only.** Other eSantri modules (Tahfizh, Rapor, ...) come later.
 - **Scope: single school.** No multi-tenancy, no `org_id`, no Postgres RLS.
 - **Offline marking is required.** Local-first is mandatory: IndexedDB (Dexie) is the
   source of truth on the device, the server is a sync target.
@@ -48,8 +55,8 @@ until the user explicitly asks.
 
 ## Licensing constraints
 
-- **GPL-3.0** — `Lectro`, `frappe/education`, `aiprojek/eSantri-Web`: copyleft. Fine for
-  self-hosted school software, not for a closed-source SaaS.
+- **GPL-3.0** — `Lectro`, `frappe/education`, `aiprojek/eSantri-Web`: copyleft. MurobbiApp is
+  GPL-3.0 too, so adapting their code is allowed with attribution.
 - **No license** — `Yogndrr/MERN-School-Management-System`, `ictinnovations/ICTSchool`,
   `husenEF/classsync`: reference only, do not copy code into the product.
 - **Safe to reuse** — `biprodas/school-erp` (MIT), `azmifauzan/santriq` (MIT),
