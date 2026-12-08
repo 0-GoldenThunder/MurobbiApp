@@ -101,10 +101,20 @@ Device (Dexie) and server (Prisma) share these shapes. Every row has
 7. **PWA + TWA** packaging for Play Store.
 8. Later modules from eSantri (Tahfizh, Rapor, ...) only after attendance is live.
 
-## 7. Still open
+## 7. Answers (2026-12-08)
 
-- Telegram or WhatsApp for wali notifications?
-- Who marks: guru per sesi, or wali kelas once per day? (Our `Sesi` model supports both.)
-- Existing student data (Excel) to import?
-- Which eSantri session types does this pondok actually use, and are dorm (asrama)
-  sessions per rombel or per kamar?
+- Wali notifications: WhatsApp.
+- Who marks: both, guru per lesson session and wali kelas once a day.
+- Existing student data: yes, Excel.
+- Sessions: per lesson start (`JenisSesi` = jam pelajaran).
+
+## 8. Step 1 status (done 2026-12-08)
+
+- `/absensi`: pick date + rombel + jam pelajaran, mark H/S/I/A/T, "Sisanya hadir" fills only
+  unmarked rows, counter "ditandai / belum disimpan / belum diabsen", save to Dexie.
+- Save is one Dexie transaction: Sesi created on first save, Absensi upserted with a stable
+  row ID and a new idempotency key, every write queued in `outbox`.
+- Rendered only in the browser (`use(browser())`): the data, date and clock are on the device.
+- Known gaps for later steps: no login yet (`markedBy` is `guru-demo`); unsaved on-screen
+  choices are lost if the phone kills the tab (a warning is shown on leave); no un-marking
+  of a saved row; seed data instead of import.
