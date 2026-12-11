@@ -1,0 +1,161 @@
+// MurobbiApp server database. The device (Dexie) is the source of truth on each phone;
+// this database is the sync target and the shared record for reports and notifications.
+// IDs are UUIDs made on the device (or fixed in the seed), never by the server.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum StatusAbsensi {
+  H // hadir
+  S // sakit
+  I // izin
+  A // alpa
+  T // terlambat
+}
+
+model Jenjang {
+  id        String   @id @db.Uuid
+  nama      String
+  updatedAt DateTime @db.Timestamptz(3)
+  deleted   Boolean  @default(false)
+  kelas     Kelas[]
+
+  @@map("jenjang")
+}
+
+model Kelas {
+  id        String   @id @db.Uuid
+  nama      String
+  jenjangId String   @db.Uuid
+  jenjang   Jenjang  @relation(fields: [jenjangId], references: [id])
+  updatedAt DateTime @db.Timestamptz(3)
+  deleted   Boolean  @default(false)
+  rombel    Rombel[]
+
+  @@map("kelas")
+}
+
+model Rombel {
+  id              String   @id @db.Uuid
+  nama            String
+  kelasId         String   @db.Uuid
+  kelas           Kelas    @relation(fields: [kelasId], references: [id])
+  waliKelasUserId String?
+  updatedAt       DateTime @db.Timestamptz(3)
+  deleted         Boolean  @default(false)
+  santri          Santri[]
+  sesi            Sesi[]
+
+  @@map("rombel")
+}
+
+model Santri {
+  id           String    @id @db.Uuid
+  nis          String    @unique
+  namaLengkap  String
+  jenisKelamin String    @db.Char(1) // L | P
+  rombelId     String    @db.Uuid
+  rombel       Rombel    @relation(fields: [rombelId], references: [id])
+  aktif        Boolean   @default(true)
+  updatedAt    DateTime  @db.Timestamptz(3)
+  deleted      Boolean   @default(false)
+  absensi      Absensi[]
+
+  @@index([rombelId])
+  @@map("santri")
+}
+
+/// A lesson period ("Jam ke-1, 07:00-07:40"). Sessions are per lesson start.
+model JenisSesi {
+  id         String   @id @db.Uuid
+  nama       String
+  urutan     Int
+  jamMulai   String   @db.Char(5)
+  jamSelesai String   @db.Char(5)
+  updatedAt  DateTime @db.Timestamptz(3)
+  deleted    Boolean  @default(false)
+  sesi       Sesi[]
+
+  @@map("jenis_sesi")
+}
+
+/// One session INSTANCE (date + lesson period + rombel). Attendance attaches here.
+model Sesi {
+  id          String      @id @db.Uuid
+  tanggal     DateTime    @db.Date
+  jenisSesiId String      @db.Uuid
+  jenisSesi   JenisSesi   @relation(fields: [jenisSesiId], references: [id])
+  rombelId    String      @db.Uuid
+  rombel      Rombel      @relation(fields: [rombelId], references: [id])
+  guruId      String?
+  updatedAt   DateTime    @db.Timestamptz(3)
+  deleted     Boolean     @default(false)
+  version     Int         @default(1)
+  absensi     Absensi[]
+  aliases     SesiAlias[]
+
+  @@unique([tanggal, jenisSesiId, rombelId])
+  @@map("sesi")
+}
+
+/// When two devices create the same session offline, the second ID points to the first here.
+model SesiAlias {
+  aliasId String @id @db.Uuid
+  sesiId  String @db.Uuid
+  sesi    Sesi   @relation(fields: [sesiId], references: [id])
+
+  @@map("sesi_alias")
+}
+
+/// One mark per santri per session. No row means "belum diabsen", never hadir.
+model Absensi {
+  id             String        @id @db.Uuid
+  sesiId         String        @db.Uuid
+  sesi           Sesi          @relation(fields: [sesiId], references: [id])
+  santriId       String        @db.Uuid
+  santri         Santri        @relation(fields: [santriId], references: [id])
+  status         StatusAbsensi
+  keterangan     String?
+  markedBy       String
+  markedAt       DateTime      @db.Timestamptz(3)
+  clientId       String        @db.Uuid
+  idempotencyKey String        @db.Uuid
+  updatedAt      DateTime      @db.Timestamptz(3)
+  deleted        Boolean       @default(false)
+  version        Int           @default(1)
+  /// Set when two devices changed this mark without seeing each other's change.
+  /// Cleared when someone saves the mark again after seeing it.
+  conflict       Boolean       @default(false)
+
+  @@unique([sesiId, santriId])
+  @@index([santriId])
+  @@map("absensi")
+}
+
+/// Every write the server has applied, by idempotency key, with the answer it gave.
+/// A replayed push gets the same answer and changes nothing.
+model AppliedWrite {
+  idempotencyKey String   @id @db.Uuid
+  table          String
+  recordId       String   @db.Uuid
+  result         Json
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("applied_write")
+}
+
+/// Ordered feed of changed rows that devices pull from, using seq as the cursor.
+model ChangeLog {
+  seq       BigInt   @id @default(autoincrement())
+  table     String
+  recordId  String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("change_log")
+}
