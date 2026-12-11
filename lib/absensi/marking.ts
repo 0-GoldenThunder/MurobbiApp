@@ -12,6 +12,8 @@ export type RowState = "unmarked" | "unsaved" | "marked";
 export interface SavedMark {
   status: Status;
   keterangan?: string;
+  /** Another device changed this mark at the same time. Cleared by saving it again. */
+  conflict?: boolean;
 }
 
 export interface DraftMark {

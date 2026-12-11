@@ -1,8 +1,9 @@
 "use client";
 
-import { CircleDashed, CircleDot, CircleCheck } from "lucide-react";
+import { CircleDashed, CircleDot, CircleCheck, TriangleAlert } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusButtons } from "@/components/absensi/status-buttons";
 import {
@@ -40,18 +41,22 @@ export function MarkingSheet({
   drafts,
   onTap,
   onKeterangan,
+  onConfirm,
 }: {
   santri: Santri[];
   saved: SavedMap;
   drafts: DraftMap;
   onTap: (santriId: string, status: Status) => void;
   onKeterangan: (santriId: string, keterangan: string) => void;
+  /** Keep the saved mark as it is and clear its conflict badge. */
+  onConfirm: (santriId: string) => void;
 }) {
   return (
     <ol className="divide-y rounded-xl border bg-background">
       {santri.map((s, i) => {
         const state = rowState(s.id, saved, drafts);
         const status = shownStatus(s.id, saved, drafts);
+        const conflict = state === "marked" && !!saved[s.id]?.conflict;
         return (
           <li
             key={s.id}
@@ -59,6 +64,7 @@ export function MarkingSheet({
             className={cn(
               "flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between",
               state === "unsaved" && "bg-amber-50/60",
+              conflict && "bg-red-50/60",
             )}
           >
             <div className="flex min-w-0 items-start justify-between gap-2 sm:block">
@@ -69,7 +75,15 @@ export function MarkingSheet({
                 </p>
                 <p className="text-xs text-muted-foreground">NIS {s.nis}</p>
               </div>
-              <div className="sm:mt-1">{STATE_BADGE[state]}</div>
+              <div className="sm:mt-1">
+                {conflict ? (
+                  <Badge variant="danger" title="Perangkat lain mengubah absensi ini di waktu yang sama">
+                    <TriangleAlert /> Konflik
+                  </Badge>
+                ) : (
+                  STATE_BADGE[state]
+                )}
+              </div>
             </div>
             <div className="flex flex-col gap-2 sm:items-end">
               <StatusButtons value={status} namaSantri={s.namaLengkap} onTap={(st) => onTap(s.id, st)} />
@@ -81,6 +95,14 @@ export function MarkingSheet({
                   onChange={(e) => onKeterangan(s.id, e.target.value)}
                   className="h-9 sm:w-64"
                 />
+              )}
+              {conflict && (
+                <div className="flex items-center gap-2 text-xs text-red-700">
+                  <span>Diubah juga di perangkat lain. Periksa, lalu:</span>
+                  <Button size="sm" variant="outline" className="h-8" onClick={() => onConfirm(s.id)}>
+                    Sudah benar
+                  </Button>
+                </div>
               )}
             </div>
           </li>

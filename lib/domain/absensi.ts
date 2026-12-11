@@ -62,6 +62,7 @@ export interface Sesi extends SyncedRow {
   jenisSesiId: string;
   rombelId: string;
   guruId?: string;
+  version?: number; // server version; missing until the server has accepted the row
 }
 
 export interface Absensi extends SyncedRow {
@@ -73,6 +74,9 @@ export interface Absensi extends SyncedRow {
   markedAt: number;
   clientId: string; // device that made the write
   idempotencyKey: string; // new for every write, so a replayed push is applied once
+  version?: number; // server version; missing until the server has accepted the row
+  /** Two devices changed this mark without seeing each other's change. Shown as a badge. */
+  conflict?: boolean;
 }
 
 export type SyncedTable = "sesi" | "absensi";
@@ -85,7 +89,11 @@ export interface OutboxEntry {
   op: "upsert";
   payload: Sesi | Absensi;
   idempotencyKey: string;
+  /** Server version this write was based on (null for a new row). Lets the server spot conflicts. */
+  baseVersion: number | null;
   createdAt: number;
   attempts: number;
   lastError?: string;
+  /** The server refused this write (bad data). It is kept for review and not sent again. */
+  rejected?: boolean;
 }

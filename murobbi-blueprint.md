@@ -91,15 +91,15 @@ Device (Dexie) and server (Prisma) share these shapes. Every row has
 
 ## 6. Build order (attendance first)
 
-1. **Marking screen on Dexie only**, no server: unmarked -> marked -> unsaved, H/S/I/A/T,
-   "tandai sisanya hadir", "12 ditandai / 3 belum disimpan" counter. Seed data in Dexie.
-2. **Outbox + sync API**: push/pull route handlers, Prisma schema, idempotent upserts, conflict badge.
-3. **Master data**: santri/rombel CRUD + Excel import (eSantri `AbsensiImportModal` idea).
-4. **Rekap + analitik**: per santri/rombel %, at-risk list (eSantri `AtRiskSantriInfo`).
-5. **Wali notification** on A (and optionally S/I/T) via pg-boss -> Telegram/WhatsApp.
-6. **Izin/dispensasi** that auto-fills matching sessions as S/I.
-7. **PWA + TWA** packaging for Play Store.
-8. Later modules from eSantri (Tahfizh, Rapor, ...) only after attendance is live.
+1. **Marking screen on Dexie only** (done 2026-12-08).
+2. **Outbox + sync API** (done 2026-12-11).
+3. **Login + roles** (moved up: the sync API must not be public without it).
+4. **Master data**: santri/rombel CRUD + Excel import (eSantri `AbsensiImportModal` idea).
+5. **Rekap + analitik**: per santri/rombel %, at-risk list (eSantri `AtRiskSantriInfo`).
+6. **Wali notification** on A (and optionally S/I/T) via pg-boss -> Telegram/WhatsApp.
+7. **Izin/dispensasi** that auto-fills matching sessions as S/I.
+8. **PWA + TWA** packaging for Play Store.
+9. Later modules from eSantri (Tahfizh, Rapor, ...) only after attendance is live.
 
 ## 7. Answers (2026-12-08)
 
@@ -118,3 +118,22 @@ Device (Dexie) and server (Prisma) share these shapes. Every row has
 - Known gaps for later steps: no login yet (`markedBy` is `guru-demo`); unsaved on-screen
   choices are lost if the phone kills the tab (a warning is shown on leave); no un-marking
   of a saved row; seed data instead of import.
+
+## 9. Step 2 status (done 2026-12-11)
+
+- Postgres 16 + Prisma 7 schema (`prisma/schema.prisma`): master data, `sesi` unique on
+  (tanggal, jenisSesiId, rombelId), `absensi` unique on (sesiId, santriId) with `version` and
+  `conflict`, `sesi_alias`, `applied_write` (idempotency), `change_log` (pull cursor).
+- `POST /api/sync/push`: each write applied once by idempotency key. Same session made on two
+  phones -> merged, the second ID kept as an alias. Same mark changed on two phones without
+  seeing each other -> newest `updatedAt` wins, `conflict = true` on server and both phones,
+  cleared when someone saves the mark again ("Sudah benar" button). Bad data -> rejected,
+  kept on the phone, not resent.
+- `GET /api/sync/pull?cursor=`: change feed; one advisory lock on all writes so the cursor never
+  skips a late commit. A pulled row never overwrites a change still queued on the phone.
+- Phone syncs on open, after save, on focus/visible, on reconnect, and every 60 s while visible.
+- Demo master data has fixed IDs (`lib/domain/seed-data.ts`), shared by phone and server seed.
+- Tests: `lib/sync/sync.db.test.ts` runs two simulated phones against real Postgres.
+- Known gaps: **no auth on the API**; no un-marking/deleting; rejected writes only shown as a
+  count (no review screen); last-write-wins trusts the phone clock; pull sends full history to a
+  new phone (fine for one school, revisit per semester).

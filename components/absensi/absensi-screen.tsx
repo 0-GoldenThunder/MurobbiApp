@@ -3,13 +3,14 @@
 import { use, useEffect, useMemo, useState } from "react";
 import { browser } from "react-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CheckCheck, CloudOff, Save } from "lucide-react";
+import { CheckCheck, Save } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { MarkingSheet } from "@/components/absensi/marking-sheet";
+import { SyncStatus } from "@/components/sync/sync-status";
+import { useSync } from "@/components/sync/use-sync";
 import {
   changedDrafts,
   countRows,
@@ -50,9 +51,11 @@ export function AbsensiScreen() {
   const online = useOnline();
   const [seeded, setSeeded] = useState(false);
 
-  useEffect(() => {
-    seedIfEmpty(db).then(() => setSeeded(true));
-  }, [db]);
+  // First sync gets the roster from the server. Only if that fails on an empty phone
+  // (no server yet, or offline on first use) does the phone fill itself with the demo data.
+  const sync = useSync(db, () => {
+    void seedIfEmpty(db).then(() => setSeeded(true));
+  });
 
   const rombelList = useLiveQuery(() => db.rombel.filter((r) => !r.deleted).sortBy("nama"), [seeded]);
   const jenisSesiList = useLiveQuery(() => db.jenisSesi.orderBy("urutan").toArray(), [seeded]);
@@ -84,11 +87,17 @@ export function AbsensiScreen() {
     if (!sesi) return {};
     const rows = await db.absensi.where("sesiId").equals(sesi.id).toArray();
     return Object.fromEntries(
-      rows.filter((r) => !r.deleted).map((r) => [r.santriId, { status: r.status, keterangan: r.keterangan }]),
+      rows
+        .filter((r) => !r.deleted)
+        .map((r) => [r.santriId, { status: r.status, keterangan: r.keterangan, conflict: r.conflict }]),
     );
   }, [tanggal, rombelId, jenisSesiId]);
 
-  const pendingSync = useLiveQuery(() => db.outbox.count(), []);
+  const outbox = useLiveQuery(async () => {
+    const all = await db.outbox.toArray();
+    const rejected = all.filter((e) => e.rejected).length;
+    return { pending: all.length - rejected, rejected };
+  }, []);
 
   const ids = useMemo(() => (santri ?? []).map((s) => s.id), [santri]);
   const savedMap = saved ?? {};
@@ -126,14 +135,28 @@ export function AbsensiScreen() {
     setSaving(true);
     try {
       const result = await saveMarking(db, { tanggal, jenisSesiId, rombelId }, changes, CURRENT_USER);
-      // Drafts are dropped by the effect below once the saved rows match them, so there is no flash.
+      // Drafts are dropped below once the saved rows match them, so there is no flash.
       setMessage(`${result.saved} absensi tersimpan di perangkat.`);
+      void sync.run();
     } catch (err) {
       console.error(err);
       setMessage("Gagal menyimpan. Coba lagi.");
     } finally {
       setSaving(false);
     }
+  };
+
+  /** "Sudah benar": save the mark unchanged, so the server knows it was checked and clears the conflict. */
+  const handleConfirm = async (santriId: string) => {
+    const mark = savedMap[santriId];
+    if (!mark) return;
+    await saveMarking(
+      db,
+      { tanggal, jenisSesiId, rombelId },
+      [{ santriId, status: mark.status, keterangan: mark.keterangan ?? "" }],
+      CURRENT_USER,
+    );
+    void sync.run();
   };
 
   const ready = santri !== undefined && saved !== undefined && rombelList !== undefined;
@@ -145,14 +168,13 @@ export function AbsensiScreen() {
           <h1 className="text-xl font-semibold">Absensi</h1>
           <p className="text-sm text-muted-foreground">MurobbiApp</p>
         </div>
-        <div className="flex flex-col items-end gap-1">
-          {!online && (
-            <Badge variant="warning">
-              <CloudOff /> Offline
-            </Badge>
-          )}
-          {!!pendingSync && <Badge variant="outline">{pendingSync} menunggu sinkron</Badge>}
-        </div>
+        <SyncStatus
+          online={online}
+          sync={sync}
+          pending={outbox?.pending ?? 0}
+          rejected={outbox?.rejected ?? 0}
+          onSyncNow={() => void sync.run()}
+        />
       </header>
 
       <section aria-label="Pilih sesi" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -215,6 +237,7 @@ export function AbsensiScreen() {
             setDrafts((d) => tapStatus(d, savedMap, id, status));
           }}
           onKeterangan={(id, text) => setDrafts((d) => setKeterangan(d, savedMap, id, text))}
+          onConfirm={(id) => void handleConfirm(id)}
         />
       )}
 

@@ -9,8 +9,9 @@
 Full research, shortlist, and architecture options: [`attendance-system-research.md`](./attendance-system-research.md)
 Build blueprint (eSantri-Web mapped onto our stack): [`murobbi-blueprint.md`](./murobbi-blueprint.md)
 
-Status: **build step 1 done** (marking screen, device-only, no server). Next: step 2 (outbox
-sync + API) from `murobbi-blueprint.md` section 6, when the user asks.
+Status: **build steps 1-2 done** (marking screen + sync API on Postgres). Next: login/roles
+(moved before the Excel import, because the sync API is open until then). Owner tasks:
+[`owner-todo.md`](./owner-todo.md).
 
 ## Locked decisions
 
@@ -72,17 +73,21 @@ sync + API) from `murobbi-blueprint.md` section 6, when the user asks.
 ## Working in this repo
 
 - `npm run dev` / `npm run build` / `npm test` (vitest) / `npm run lint` / `npm run typecheck`.
+- Database: copy `.env.example` to `.env`, then `npm run db:deploy && npm run db:seed`.
+  `npm test` also runs the two-device sync tests when `TEST_DATABASE_URL` is set (that DB is wiped).
+- Prisma 7: schema in `prisma/schema.prisma`, config in `prisma.config.ts`, client generated to
+  `lib/generated/prisma` (git-ignored, made by `postinstall`). Server code imports `lib/server/*`.
+- Sync: device engine `lib/sync/engine.ts`, server logic `lib/server/sync.ts`, wire format
+  `lib/sync/protocol.ts`, routes `app/api/sync/{push,pull}`. Conflict rule: see the comments in
+  `applyAbsensi`. All writes take one Postgres advisory lock so the pull cursor never skips.
 - shadcn components are hand-written in `components/ui/` because `ui.shadcn.com` is blocked in
   the cloud environment; `components.json` is set up so the shadcn CLI works where it is reachable.
 - Fonts are system fonts (no Google Fonts fetch), so the build works offline.
 
 ## Next step (when approved)
 
-Step 2: outbox push/pull to an API (Next route handlers + Prisma + Postgres), idempotent upserts
-keyed on `idempotencyKey`, unique `(tanggal, jenisSesiId, rombelId)` merge for sessions made
-on two devices, conflict badge. See `murobbi-blueprint.md` section 6.
-
-<!-- BEGIN:nextjs-agent-rules -->
+Step 3: login + roles (admin, guru, wali kelas) with an offline-friendly session on the phone,
+then protect `/api/sync/*`. After that: Excel import of santri (needs a sample file from the user).
 
 ## This is NOT the Next.js you know
 

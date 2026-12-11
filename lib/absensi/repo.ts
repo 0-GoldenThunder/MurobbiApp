@@ -55,6 +55,7 @@ export async function saveMarking(
         op: "upsert",
         payload: sesi,
         idempotencyKey: newId(),
+        baseVersion: null,
         createdAt: now,
         attempts: 0,
       });
@@ -67,9 +68,10 @@ export async function saveMarking(
 
     for (const change of changes) {
       const idempotencyKey = newId();
+      const current = bySantri.get(change.santriId);
       const row: Absensi = {
         // Keep the row ID stable per (sesi, santri); only the idempotency key is new.
-        id: bySantri.get(change.santriId)?.id ?? newId(),
+        id: current?.id ?? newId(),
         sesiId: sesi.id,
         santriId: change.santriId,
         status: change.status,
@@ -80,6 +82,9 @@ export async function saveMarking(
         idempotencyKey,
         updatedAt: now,
         deleted: false,
+        // Keep the last server version; the user has now seen this mark, so drop the conflict badge.
+        version: current?.version,
+        conflict: false,
       };
       await db.absensi.put(row);
       await db.outbox.add({
@@ -88,6 +93,7 @@ export async function saveMarking(
         op: "upsert",
         payload: row,
         idempotencyKey,
+        baseVersion: current?.version ?? null,
         createdAt: now,
         attempts: 0,
       });
